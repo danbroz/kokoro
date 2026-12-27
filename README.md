@@ -86,6 +86,40 @@ for i, (gs, ps, audio) in enumerate(generator):
     sf.write(f'{i}.wav', audio, 24000) # save each audio file
 ```
 
+### Token timing with ONNX
+
+To get predicted token boundaries alongside the audio, download the [Kokoro v1.0 q8 model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx). From the repository root, run the [export example](examples/onnx_token_durations.py) with a new output path.
+
+```sh
+python -m pip install onnx==1.19.1
+python examples/onnx_token_durations.py model_quantized.onnx timed.onnx
+```
+
+The example checks the exact model checksum because the internal tensor name depends on the export. It preserves the original file and refuses to overwrite an existing destination.
+
+Use the same inputs with the new model. The first output remains `waveform`. The second, `pred_dur`, is an INT64 vector with one frame count per input ID, including both boundary tokens. The model already accounts for speed. Each frame spans 600 samples at 24 kHz (25 ms).
+
+```py
+waveform, pred_dur = session.run(["waveform", "pred_dur"], inputs)
+end_seconds = pred_dur.cumsum() / 40
+```
+
+The leading boundary token starts at zero seconds. Each subsequent token starts at the previous end time. These are model predictions before any audio trimming. Word timings require a mapping from words to input IDs.
+
+With ONNX Runtime Web, the [standalone helper](examples/token_sample_ranges.mjs) maps each interior token to a half-open sample range in the audio you play. Pass the raw sample count and the exact numbers of samples removed from the head and tail (both default to zero).
+
+```js
+import { tokenSampleRanges } from "./examples/token_sample_ranges.mjs";
+
+const { waveform, pred_dur } = await session.run(inputs);
+const trimStart = 0, trimEnd = 0; // Replace with actual trim counts if you cut the audio.
+const ranges = tokenSampleRanges(
+  pred_dur?.data, inputs.input_ids.data, waveform.data.length, trimStart, trimEnd
+);
+```
+
+The helper expects flat `BigInt64Array` tensors, with zero IDs at both ends and 1–510 positive IDs between them. Each `ranges[i]` corresponds to `inputs.input_ids.data[i + 1]`. Divide its `start` and exclusive `end` by 24,000 for playback seconds. A fully trimmed token keeps an empty range. If durations are missing or inconsistent, the helper returns `null` so you can play the audio without timing cues. Use these predictions for approximate synchronization. They do not provide forced alignment.
+
 ### Windows Installation
 To install espeak-ng on Windows:
 1. Go to [espeak-ng releases](https://github.com/espeak-ng/espeak-ng/releases)
