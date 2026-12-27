@@ -88,7 +88,7 @@ for i, (gs, ps, audio) in enumerate(generator):
 
 ### Token timing with ONNX
 
-To get predicted token boundaries alongside the audio, download the [Kokoro v1.0 q8 model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx). From the repository root, run the [export example](examples/onnx_token_durations.py) with a new output path.
+This fork adds an optional ONNX export for predicted token boundaries. Download the [Kokoro v1.0 q8 model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx). From the repository root, run the [export example](examples/onnx_token_durations.py) with a new output path.
 
 ```sh
 python -m pip install onnx==1.19.1
