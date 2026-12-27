@@ -1,6 +1,7 @@
+// Modified to finish finite speech streams and respect explicit chunk boundaries.
 import { env as hf, StyleTextToSpeech2Model, AutoTokenizer, Tensor, RawAudio } from "@huggingface/transformers";
 import { phonemize } from "./phonemize.js";
-import { TextSplitterStream } from "./splitter.js";
+import { split, TextSplitterStream } from "./splitter.js";
 import { getVoiceData, VOICES } from "./voices.js";
 
 const STYLE_DIM = 256;
@@ -118,23 +119,19 @@ export class KokoroTTS {
   async *stream(text, { voice = "af_heart", speed = 1, split_pattern = null } = {}) {
     const language = this._validate_voice(voice);
 
-    /** @type {TextSplitterStream} */
-    let splitter;
+    /** @type {TextSplitterStream | string[]} */
+    let sentences;
     if (text instanceof TextSplitterStream) {
-      splitter = text;
+      sentences = text;
     } else if (typeof text === "string") {
-      splitter = new TextSplitterStream();
-      const chunks = split_pattern
-        ? text
-          .split(split_pattern)
-          .map((chunk) => chunk.trim())
-          .filter((chunk) => chunk.length > 0)
-        : [text];
-      splitter.push(...chunks);
+      // A string is complete. Only a caller-owned stream needs to wait for more input.
+      sentences = split_pattern
+        ? text.split(split_pattern).map((chunk) => chunk?.trim()).filter(Boolean)
+        : split(text);
     } else {
       throw new Error("Invalid input type. Expected string or TextSplitterStream.");
     }
-    for await (const sentence of splitter) {
+    for await (const sentence of sentences) {
       const phonemes = await phonemize(sentence, language);
       const { input_ids } = this.tokenizer(phonemes, {
         truncation: true,
